@@ -8,13 +8,14 @@
  */
 
 export const FIREBASE_CONFIG = {
-  apiKey: "YOUR_FIREBASE_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyBkJn2rGa0g-opHtu8gGIKwPMBzx3fRYd0",
+  authDomain: "mcpe-host-sbbmod.firebaseapp.com",
+  databaseURL: "https://mcpe-host-sbbmod-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "mcpe-host-sbbmod",
+  storageBucket: "mcpe-host-sbbmod.firebasestorage.app",
+  messagingSenderId: "865428821156",
+  appId: "1:865428821156:web:24e2f06c63c6b69061c231",
+  measurementId: "G-WR1S58XXPW"
 };
 
 // Secret dùng để xác thực chữ ký HMAC-SHA256 giữa Android App và Web Get Key
