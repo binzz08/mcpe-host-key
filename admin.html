@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCPE Host - Trang Quản Trị Admin</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="container admin-wide">
+    <!-- Header -->
+    <div class="glass-card" style="padding:18px 22px;">
+      <div class="header-brand" style="margin-bottom:0;">
+        <div class="brand-title">
+          <div class="brand-icon">AD</div>
+          <div>
+            <h1>MCPE Host Admin Panel</h1>
+            <p class="subtitle">Quản lý Key, Thông báo khởi động, Prefix &amp; Bảo trì hệ thống</p>
+          </div>
+        </div>
+        <div class="row-inline">
+          <span id="authBadge" class="badge">Chưa đăng nhập</span>
+          <button id="logoutBtn" class="btn btn-ghost btn-sm hidden" type="button">Đăng xuất</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Login Card -->
+    <section id="loginSection" class="glass-card" style="max-width:440px;margin:24px auto;">
+      <h2>Đăng nhập Quản trị viên</h2>
+      <div id="loginError" class="alert error hidden"></div>
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="adminEmail">Email Firebase Auth</label>
+          <input id="adminEmail" type="email" required placeholder="admin@example.com" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="adminPassword">Mật khẩu</label>
+          <input id="adminPassword" type="password" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button id="loginBtn" class="btn btn-full" type="submit">Đăng nhập</button>
+      </form>
+    </section>
+
+    <!-- Admin Dashboard -->
+    <section id="dashboardSection" class="hidden">
+      <div class="grid-2">
+        <!-- 1. Startup Announcement -->
+        <div class="glass-card">
+          <h2>Thông báo khởi động App</h2>
+          <div class="switch-row">
+            <div>
+              <div style="font-weight:600;font-size:0.9rem;">Hiển thị Popup khi mở App</div>
+              <div class="subtitle">Lưu tại node <code>app_config/announcement</code></div>
+            </div>
+            <label class="switch">
+              <input id="annEnabled" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label for="annTitle">Tiêu đề thông báo</label>
+            <input id="annTitle" type="text" placeholder="Ví dụ: Cập nhật phiên bản mới!" />
+          </div>
+          <div class="form-group">
+            <label for="annMessage">Nội dung thông báo</label>
+            <textarea id="annMessage" placeholder="Nhập nội dung hiển thị cho người dùng..."></textarea>
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="form-group">
+              <label for="annLinkUrl">Link nút bấm (tùy chọn)</label>
+              <input id="annLinkUrl" type="url" placeholder="https://youtube.com/@SakuraSenpai08" />
+            </div>
+            <div class="form-group">
+              <label for="annLinkLabel">Chữ trên nút bấm</label>
+              <input id="annLinkLabel" type="text" placeholder="Mở liên kết" />
+            </div>
+          </div>
+          <button id="saveAnnBtn" class="btn btn-full" type="button">Lưu Thông Báo Khởi Động</button>
+        </div>
+
+        <!-- 2. System Config: Prefix, Maintenance & Link4m Token -->
+        <div class="glass-card">
+          <h2>Cấu hình Hệ thống &amp; Bảo trì</h2>
+
+          <div class="switch-row" style="border-color:rgba(245,158,11,0.35);">
+            <div>
+              <div style="font-weight:600;font-size:0.9rem;color:#fde68a;">Tạm đóng Server Key (Bảo trì)</div>
+              <div class="subtitle">Đồng bộ khóa cả Web Get Key &amp; App Android</div>
+            </div>
+            <label class="switch">
+              <input id="maintEnabled" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="maintMessage">Thông báo bảo trì</label>
+            <input id="maintMessage" type="text" placeholder="Hệ thống đang bảo trì nâng cấp, vui lòng thử lại sau!" />
+          </div>
+
+          <div class="form-group">
+            <label for="globalPrefix">Đầu tên Key mặc định (Prefix toàn hệ thống)</label>
+            <input id="globalPrefix" type="text" placeholder="SSB-" maxlength="16" />
+          </div>
+
+          <div class="form-group">
+            <label for="link4mToken">Link4m API Token (App tự động đồng bộ)</label>
+            <input id="link4mToken" type="text" placeholder="651ea4a1fab7ff0f0934044d" />
+          </div>
+
+          <button id="saveConfigBtn" class="btn btn-full" type="button">Lưu Cấu Hình Hệ Thống</button>
+        </div>
+      </div>
+
+      <!-- 3. Quick Custom / VIP Key Generator -->
+      <div class="glass-card">
+        <h2>Tạo Key Tùy Chỉnh Nhanh</h2>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="customPrefix">Tiền tố Key (tự động nối chuỗi ngẫu nhiên phía sau)</label>
+            <input id="customPrefix" type="text" placeholder="EVENT- hoặc TANG-" value="VIP-" maxlength="16" />
+          </div>
+          <div class="form-group">
+            <label>Thời hạn sử dụng</label>
+            <div class="row-inline">
+              <input id="durationValue" type="number" min="1" value="7" style="flex:1;" />
+              <select id="durationUnit" style="flex:1;">
+                <option value="hours">Giờ</option>
+                <option value="days" selected>Ngày</option>
+                <option value="permanent">Vĩnh viễn</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="switch-row">
+          <div>
+            <div style="font-weight:600;font-size:0.9rem;">Chế độ Key VIP (Dùng chung nhiều thiết bị)</div>
+            <div class="subtitle">Bỏ giới hạn khóa theo 1 HWID, phù hợp phát sự kiện hoặc bán VIP</div>
+          </div>
+          <label class="switch">
+            <input id="customVip" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="row-inline">
+          <button id="createKeyBtn" class="btn btn-success" type="button">Tạo Key Ngay</button>
+          <div id="createdKeyPreview" class="hidden row-inline" style="flex:1;justify-content:space-between;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);padding:8px 12px;border-radius:10px;">
+            <span>Key mới: <strong id="createdKeyText" style="font-family:monospace;font-size:1rem;"></strong></span>
+            <button id="copyCreatedKeyBtn" class="btn btn-ghost btn-sm" type="button">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Active Key List Management -->
+      <div class="glass-card">
+        <div class="header-brand" style="margin-bottom:14px;">
+          <h2 style="margin-bottom:0;">Danh sách Key (<span id="keyCount">0</span>)</h2>
+          <div class="row-inline" style="flex:1;max-width:360px;">
+            <input id="searchInput" type="text" placeholder="Tìm theo mã Key, HWID, VIP..." />
+            <button id="refreshKeysBtn" class="btn btn-ghost btn-sm" type="button">Tải lại</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã Key</th>
+                <th>Loại</th>
+                <th>HWID</th>
+                <th>Trạng thái / Hạn dùng</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="keysTableBody">
+              <tr><td colspan="5" style="text-align:center;color:var(--text-secondary);">Đang tải danh sách Key...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <footer class="site-footer">
+    Design by <a class="sbbmod-link" href="https://www.youtube.com/@SakuraSenpai08" target="_blank" rel="noopener noreferrer">sbbmod</a>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getDatabase,
+      ref,
+      get,
+      set,
+      update,
+      remove,
+      onValue
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+    import {
+      FIREBASE_CONFIG,
+      DEFAULT_KEY_PREFIX,
+      DEFAULT_LINK4M_TOKEN,
+      generateRandomKeySuffix,
+      formatCountdown
+    } from "./config.js";
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    const authBadge = document.getElementById("authBadge");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const loginSection = document.getElementById("loginSection");
+    const dashboardSection = document.getElementById("dashboardSection");
+    const loginForm = document.getElementById("loginForm");
+    const loginError = document.getElementById("loginError");
+    const toast = document.getElementById("toast");
+
+    // Announcement fields
+    const annEnabled = document.getElementById("annEnabled");
+    const annTitle = document.getElementById("annTitle");
+    const annMessage = document.getElementById("annMessage");
+    const annLinkUrl = document.getElementById("annLinkUrl");
+    const annLinkLabel = document.getElementById("annLinkLabel");
+
+    // System config fields
+    const maintEnabled = document.getElementById("maintEnabled");
+    const maintMessage = document.getElementById("maintMessage");
+    const globalPrefix = document.getElementById("globalPrefix");
+    const link4mToken = document.getElementById("link4mToken");
+
+    // Custom key fields
+    const customPrefix = document.getElementById("customPrefix");
+    const durationValue = document.getElementById("durationValue");
+    const durationUnit = document.getElementById("durationUnit");
+    const customVip = document.getElementById("customVip");
+    const createdKeyPreview = document.getElementById("createdKeyPreview");
+    const createdKeyText = document.getElementById("createdKeyText");
+
+    // Key table
+    const searchInput = document.getElementById("searchInput");
+    const keysTableBody = document.getElementById("keysTableBody");
+    const keyCount = document.getElementById("keyCount");
+
+    let allKeysMap = {};
+    let keysUnsub = null;
+    let serverOffsetMs = 0;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    durationUnit.addEventListener("change", () => {
+      durationValue.disabled = durationUnit.value === "permanent";
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginError.classList.add("hidden");
+      const email = document.getElementById("adminEmail").value.trim();
+      const pass = document.getElementById("adminPassword").value;
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+      } catch (err) {
+        loginError.textContent = "Đăng nhập thất bại: " + (err.message || err.code);
+        loginError.classList.remove("hidden");
+      }
+    });
+
+    logoutBtn.addEventListener("click", () => signOut(auth));
+
+    async function loadAppConfig() {
+      const [offsetSnap, cfgSnap] = await Promise.all([
+        get(ref(db, ".info/serverTimeOffset")),
+        get(ref(db, "app_config"))
+      ]);
+      if (typeof offsetSnap.val() === "number") serverOffsetMs = offsetSnap.val();
+      const cfg = cfgSnap.val() || {};
+
+      const ann = cfg.announcement || {};
+      annEnabled.checked = !!ann.enabled;
+      annTitle.value = ann.title || "";
+      annMessage.value = ann.message || "";
+      annLinkUrl.value = ann.linkUrl || "";
+      annLinkLabel.value = ann.linkLabel || "Mở liên kết";
+
+      maintEnabled.checked = !!cfg.maintenance;
+      maintMessage.value = cfg.maintenance_message || "Hệ thống cấp Key đang bảo trì, vui lòng quay lại sau!";
+      globalPrefix.value = cfg.key_prefix || DEFAULT_KEY_PREFIX;
+      link4mToken.value = cfg.link4m_token || DEFAULT_LINK4M_TOKEN;
+    }
+
+    document.getElementById("saveAnnBtn").addEventListener("click", async () => {
+      try {
+        await set(ref(db, "app_config/announcement"), {
+          enabled: annEnabled.checked,
+          title: annTitle.value.trim(),
+          message: annMessage.value.trim(),
+          linkUrl: annLinkUrl.value.trim(),
+          linkLabel: annLinkLabel.value.trim() || "Mở liên kết",
+          updatedAt: Date.now() + serverOffsetMs
+        });
+        showToast("Đã lưu Thông báo khởi động App!");
+      } catch (err) {
+        showToast("Lỗi lưu thông báo: " + err.message);
+      }
+    });
+
+    document.getElementById("saveConfigBtn").addEventListener("click", async () => {
+      try {
+        const prefixVal = globalPrefix.value.trim() || DEFAULT_KEY_PREFIX;
+        const tokenVal = link4mToken.value.trim() || DEFAULT_LINK4M_TOKEN;
+        await update(ref(db, "app_config"), {
+          maintenance: maintEnabled.checked,
+          maintenance_message: maintMessage.value.trim(),
+          key_prefix: prefixVal,
+          link4m_token: tokenVal,
+          updatedAt: Date.now() + serverOffsetMs
+        });
+        showToast("Đã lưu Cấu hình hệ thống!");
+      } catch (err) {
+        showToast("Lỗi lưu cấu hình: " + err.message);
+      }
+    });
+
+    document.getElementById("createKeyBtn").addEventListener("click", async () => {
+      const prefix = customPrefix.value.trim() || globalPrefix.value.trim() || DEFAULT_KEY_PREFIX;
+      const now = Date.now() + serverOffsetMs;
+      let expiresAt = -1;
+      if (durationUnit.value === "hours") {
+        const hrs = Math.max(1, parseInt(durationValue.value, 10) || 1);
+        expiresAt = now + hrs * 3600 * 1000;
+      } else if (durationUnit.value === "days") {
+        const days = Math.max(1, parseInt(durationValue.value, 10) || 1);
+        expiresAt = now + days * 86400 * 1000;
+      }
+
+      const keyCode = `${prefix}${generateRandomKeySuffix(8)}`;
+      const isVip = customVip.checked;
+
+      try {
+        await set(ref(db, `keys/${keyCode}`), {
+          hwid: isVip ? "MULTI_VIP" : "",
+          createdAt: now,
+          expiresAt,
+          vip: isVip,
+          source: "admin_custom"
+        });
+        createdKeyText.textContent = keyCode;
+        createdKeyPreview.classList.remove("hidden");
+        showToast("Đã tạo Key mới: " + keyCode);
+      } catch (err) {
+        showToast("Lỗi tạo Key: " + err.message);
+      }
+    });
+
+    document.getElementById("copyCreatedKeyBtn").addEventListener("click", async () => {
+      const code = createdKeyText.textContent;
+      if (!code) return;
+      await navigator.clipboard.writeText(code);
+      showToast("Đã sao chép " + code);
+    });
+
+    function renderKeysTable() {
+      const query = searchInput.value.trim().toLowerCase();
+      const now = Date.now() + serverOffsetMs;
+      const entries = Object.entries(allKeysMap)
+        .sort((a, b) => (b[1]?.createdAt || 0) - (a[1]?.createdAt || 0))
+        .filter(([code, data]) => {
+          if (!query) return true;
+          const hwid = String(data?.hwid || "").toLowerCase();
+          const typeStr = data?.vip ? "vip" : "thuong";
+          return code.toLowerCase().includes(query) || hwid.includes(query) || typeStr.includes(query);
+        });
+
+      keyCount.textContent = String(entries.length);
+
+      if (entries.length === 0) {
+        keysTableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);">Không tìm thấy Key nào.</td></tr>`;
+        return;
+      }
+
+      keysTableBody.innerHTML = entries.map(([code, data]) => {
+        const isPerm = data.expiresAt === -1;
+        const isExpired = !isPerm && (data.expiresAt || 0) <= now;
+        const statusHtml = isPerm
+          ? `<span class="badge success">Vĩnh viễn</span>`
+          : isExpired
+            ? `<span class="badge danger">Hết hạn</span>`
+            : `<span class="badge success">Còn ${formatCountdown(data.expiresAt - now)}</span>`;
+        const typeHtml = data.vip
+          ? `<span class="badge warn">VIP Multi</span>`
+          : `<span class="badge">Thường</span>`;
+        const hwidText = data.hwid ? escapeHtml(data.hwid) : `<span style="color:var(--text-secondary)">Chưa gắn máy</span>`;
+
+        return `
+          <tr>
+            <td><code style="font-weight:700;color:#e0f2fe;">${escapeHtml(code)}</code></td>
+            <td>${typeHtml}</td>
+            <td><code style="font-size:0.78rem;">${hwidText}</code></td>
+            <td>${statusHtml}</td>
+            <td>
+              <div class="row-inline" style="gap:6px;">
+                <button class="btn btn-ghost btn-sm" data-action="extend" data-key="${escapeHtml(code)}">+Gia hạn</button>
+                <button class="btn btn-danger btn-sm" data-action="delete" data-key="${escapeHtml(code)}">Xóa</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    keysTableBody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const code = btn.dataset.key;
+      const data = allKeysMap[code];
+      if (!data) return;
+
+      if (action === "delete") {
+        if (!confirm(`Xóa vĩnh viễn Key "${code}"?`)) return;
+        try {
+          const updates = {};
+          updates[`keys/${code}`] = null;
+          if (data.hwid && data.hwid !== "MULTI_VIP") {
+            updates[`hwid_keys/${data.hwid}`] = null;
+          }
+          await update(ref(db), updates);
+          showToast("Đã xóa Key " + code);
+        } catch (err) {
+          showToast("Lỗi xóa Key: " + err.message);
+        }
+      } else if (action === "extend") {
+        const input = prompt(`Nhập số ngày muốn cộng thêm cho Key "${code}" (nhập -1 để đặt Vĩnh viễn):`, "7");
+        if (input === null) return;
+        const days = parseInt(input.trim(), 10);
+        if (Number.isNaN(days) || days === 0) return;
+
+        const now = Date.now() + serverOffsetMs;
+        let newExpires;
+        if (days === -1) {
+          newExpires = -1;
+        } else {
+          const base = (data.expiresAt && data.expiresAt > now) ? data.expiresAt : now;
+          newExpires = base + days * 86400 * 1000;
+        }
+
+        try {
+          const updates = {};
+          updates[`keys/${code}/expiresAt`] = newExpires;
+          if (data.hwid && data.hwid !== "MULTI_VIP") {
+            updates[`hwid_keys/${data.hwid}/expiresAt`] = newExpires;
+          }
+          await update(ref(db), updates);
+          showToast(days === -1 ? `Đã đặt Vĩnh viễn cho ${code}` : `Đã gia hạn +${days} ngày cho ${code}`);
+        } catch (err) {
+          showToast("Lỗi gia hạn: " + err.message);
+        }
+      }
+    });
+
+    searchInput.addEventListener("input", renderKeysTable);
+    document.getElementById("refreshKeysBtn").addEventListener("click", renderKeysTable);
+
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        authBadge.textContent = user.email || "Admin";
+        authBadge.className = "badge success";
+        logoutBtn.classList.remove("hidden");
+        loginSection.classList.add("hidden");
+        dashboardSection.classList.remove("hidden");
+
+        await loadAppConfig();
+        if (keysUnsub) keysUnsub();
+        keysUnsub = onValue(ref(db, "keys"), (snap) => {
+          allKeysMap = snap.val() || {};
+          renderKeysTable();
+        });
+      } else {
+        authBadge.textContent = "Chưa đăng nhập";
+        authBadge.className = "badge";
+        logoutBtn.classList.add("hidden");
+        loginSection.classList.remove("hidden");
+        dashboardSection.classList.add("hidden");
+        if (keysUnsub) {
+          keysUnsub();
+          keysUnsub = null;
+        }
+      }
+    });
+  </script>
+</body>
+</html>

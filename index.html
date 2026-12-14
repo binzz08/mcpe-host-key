@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCPE Host - Nhận Key Kích Hoạt</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="container">
+    <div class="glass-card">
+      <div class="header-brand">
+        <div class="brand-title">
+          <div class="brand-icon">MC</div>
+          <div>
+            <h1>MCPE Host Key</h1>
+            <p class="subtitle">Hệ thống cấp Key tự động &amp; bảo mật</p>
+          </div>
+        </div>
+        <span id="statusBadge" class="badge">Đang kiểm tra...</span>
+      </div>
+
+      <!-- Loading State -->
+      <div id="loadingSection">
+        <div class="spinner"></div>
+        <p class="subtitle" style="text-align:center;">Đang xác thực chữ ký &amp; đồng bộ giờ chuẩn Internet...</p>
+      </div>
+
+      <!-- Error / Invalid Signature / Maintenance State -->
+      <div id="errorSection" class="hidden">
+        <div id="errorAlert" class="alert error"></div>
+        <p class="subtitle" style="line-height:1.5;">
+          Vui lòng mở ứng dụng <strong>MCPE Host</strong> trên Android và nhấn nút <strong>Get Key</strong> để nhận liên kết hợp lệ.
+        </p>
+      </div>
+
+      <!-- Key Result State -->
+      <div id="keySection" class="hidden">
+        <div id="keyInfoBanner" class="alert success">
+          Key của thiết bị đã sẵn sàng! Sao chép và dán vào ứng dụng MCPE Host.
+        </div>
+
+        <div class="key-box">
+          <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.08em;">
+            KEY KÍCH HOẠT CỦA BẠN
+          </div>
+          <div id="keyValue" class="key-value">---</div>
+        </div>
+
+        <div class="countdown-box">
+          <span>Tự động reset sau (00:00 GMT+7):</span>
+          <span id="countdownText" class="countdown-time">--:--:--</span>
+        </div>
+
+        <button id="copyBtn" class="btn btn-full" type="button">
+          Sao chép Key (1 chạm)
+        </button>
+
+        <div style="margin-top:14px;display:flex;justify-content:space-between;font-size:0.78rem;color:var(--text-secondary);">
+          <span>HWID: <code id="hwidDisplay">---</code></span>
+          <span id="expireDisplay">Hết hạn: ---</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass-card" style="padding:16px 20px;">
+      <p class="subtitle" style="line-height:1.55;">
+        Mỗi thiết bị chỉ nhận tối đa <strong>1 Key duy nhất</strong> trong chu kỳ hiện tại (reset lúc <strong>00:00 GMT+7</strong> hằng ngày hoặc sau 24 giờ). Thời gian được đối chiếu theo giờ chuẩn Internet.
+      </p>
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <footer class="site-footer">
+    Design by <a class="sbbmod-link" href="https://www.youtube.com/@SakuraSenpai08" target="_blank" rel="noopener noreferrer">sbbmod</a>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getDatabase, ref, get, update } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+    import {
+      FIREBASE_CONFIG,
+      DEFAULT_KEY_PREFIX,
+      computeHmacSha256Hex,
+      generateRandomKeySuffix,
+      getNextMidnightGmt7,
+      getGmt7DateId,
+      formatCountdown
+    } from "./config.js";
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const db = getDatabase(app);
+
+    const statusBadge = document.getElementById("statusBadge");
+    const loadingSection = document.getElementById("loadingSection");
+    const errorSection = document.getElementById("errorSection");
+    const errorAlert = document.getElementById("errorAlert");
+    const keySection = document.getElementById("keySection");
+    const keyInfoBanner = document.getElementById("keyInfoBanner");
+    const keyValue = document.getElementById("keyValue");
+    const countdownText = document.getElementById("countdownText");
+    const copyBtn = document.getElementById("copyBtn");
+    const hwidDisplay = document.getElementById("hwidDisplay");
+    const expireDisplay = document.getElementById("expireDisplay");
+    const toast = document.getElementById("toast");
+
+    let currentKey = "";
+    let serverOffsetMs = 0;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2400);
+    }
+
+    function showError(badgeText, message, isWarn = false) {
+      loadingSection.classList.add("hidden");
+      keySection.classList.add("hidden");
+      errorSection.classList.remove("hidden");
+      statusBadge.textContent = badgeText;
+      statusBadge.className = isWarn ? "badge warn" : "badge danger";
+      errorAlert.className = isWarn ? "alert warn" : "alert error";
+      errorAlert.textContent = message;
+    }
+
+    function timingSafeEqual(a, b) {
+      if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) {
+        diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      }
+      return diff === 0;
+    }
+
+    async function getInternetTimeOffset() {
+      try {
+        const snap = await get(ref(db, ".info/serverTimeOffset"));
+        const offset = snap.val();
+        if (typeof offset === "number") return offset;
+      } catch (_) {}
+      return 0;
+    }
+
+    function startCountdown(expiresAt) {
+      const tick = () => {
+        const now = Date.now() + serverOffsetMs;
+        const remaining = expiresAt - now;
+        if (remaining <= 0) {
+          countdownText.textContent = "00:00:00";
+          statusBadge.textContent = "Đã hết hạn";
+          statusBadge.className = "badge warn";
+          return;
+        }
+        countdownText.textContent = formatCountdown(remaining);
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const hwid = (params.get("hwid") || "").trim();
+      const sig = (params.get("sig") || "").trim().toLowerCase();
+
+      // 1. Kiểm tra tham số & chữ ký HMAC-SHA256
+      if (!hwid || !sig || !/^[a-zA-Z0-9_-]{4,64}$/.test(hwid)) {
+        showError("Từ chối truy cập", "Thiếu mã thiết bị (hwid) hoặc chữ ký bảo mật (sig). Không được phép truy cập trực tiếp!");
+        return;
+      }
+
+      const expectedSig = await computeHmacSha256Hex(hwid);
+      if (!timingSafeEqual(sig, expectedSig)) {
+        showError("Sai chữ ký", "Chữ ký HMAC-SHA256 không hợp lệ! Vui lòng lấy link mới từ ứng dụng MCPE Host.");
+        return;
+      }
+
+      try {
+        // 2. Đồng bộ giờ chuẩn Internet từ Firebase Server
+        serverOffsetMs = await getInternetTimeOffset();
+        const internetNow = Date.now() + serverOffsetMs;
+
+        // 3. Đọc cấu hình hệ thống (bảo trì + prefix)
+        const configSnap = await get(ref(db, "app_config"));
+        const appConfig = configSnap.val() || {};
+
+        if (appConfig.maintenance === true) {
+          const msg = appConfig.maintenance_message || "Hệ thống cấp Key đang tạm bảo trì. Vui lòng quay lại sau!";
+          showError("Đang bảo trì", msg, true);
+          return;
+        }
+
+        // 4. Chống spam: kiểm tra thiết bị đã có Key còn hạn trong chu kỳ chưa
+        const hwidRef = ref(db, `hwid_keys/${hwid}`);
+        const existingSnap = await get(hwidRef);
+        const existing = existingSnap.val();
+
+        let keyCode = null;
+        let expiresAt = null;
+        let reused = false;
+
+        if (existing && existing.key && existing.expiresAt && existing.expiresAt > internetNow) {
+          // Xác nhận Key vẫn còn tồn tại trên node keys/ (chưa bị Admin xóa)
+          const keySnap = await get(ref(db, `keys/${existing.key}`));
+          if (keySnap.exists()) {
+            const keyData = keySnap.val();
+            if (keyData.expiresAt === -1 || keyData.expiresAt > internetNow) {
+              keyCode = existing.key;
+              expiresAt = keyData.expiresAt === -1 ? getNextMidnightGmt7(internetNow) : keyData.expiresAt;
+              reused = true;
+            }
+          }
+        }
+
+        // 5. Nếu chưa có Key còn hạn -> sinh Key mới theo Prefix Admin cấu hình
+        if (!keyCode) {
+          const prefix = (typeof appConfig.key_prefix === "string" && appConfig.key_prefix.trim())
+            ? appConfig.key_prefix.trim()
+            : DEFAULT_KEY_PREFIX;
+
+          keyCode = `${prefix}${generateRandomKeySuffix(8)}`;
+          expiresAt = getNextMidnightGmt7(internetNow);
+          const cycleDate = getGmt7DateId(internetNow);
+
+          const updates = {};
+          updates[`keys/${keyCode}`] = {
+            hwid,
+            createdAt: internetNow,
+            expiresAt,
+            vip: false,
+            cycleDate,
+            source: "web_link4m"
+          };
+          updates[`hwid_keys/${hwid}`] = {
+            key: keyCode,
+            createdAt: internetNow,
+            expiresAt,
+            cycleDate
+          };
+
+          await update(ref(db), updates);
+        }
+
+        // 6. Hiển thị Key & đồng hồ đếm ngược
+        currentKey = keyCode;
+        keyValue.textContent = keyCode;
+        hwidDisplay.textContent = hwid.length > 14 ? `${hwid.slice(0, 6)}...${hwid.slice(-4)}` : hwid;
+        expireDisplay.textContent = `Hết hạn: ${new Date(expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`;
+
+        keyInfoBanner.textContent = reused
+          ? "Thiết bị của bạn đã có Key còn hạn trong chu kỳ hôm nay. Hệ thống hiển thị lại đúng Key cũ (không tạo trùng lặp)."
+          : "Tạo Key mới thành công! Nhấn nút bên dưới để sao chép và nhập vào ứng dụng MCPE Host.";
+
+        statusBadge.textContent = "Hợp lệ";
+        statusBadge.className = "badge success";
+        loadingSection.classList.add("hidden");
+        keySection.classList.remove("hidden");
+        startCountdown(expiresAt);
+      } catch (err) {
+        console.error(err);
+        showError("Lỗi kết nối", `Không thể kết nối Firebase Realtime Database: ${err.message || err}`);
+      }
+    }
+
+    copyBtn.addEventListener("click", async () => {
+      if (!currentKey) return;
+      try {
+        await navigator.clipboard.writeText(currentKey);
+        showToast("Đã sao chép Key: " + currentKey);
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = currentKey;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast("Đã sao chép Key: " + currentKey);
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>

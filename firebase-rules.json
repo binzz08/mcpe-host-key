@@ -1,0 +1,26 @@
+{
+  "rules": {
+    "app_config": {
+      ".read": true,
+      ".write": "auth != null"
+    },
+    "keys": {
+      ".read": true,
+      "$keyCode": {
+        ".write": "auth != null || (!data.exists() && newData.hasChildren(['hwid', 'createdAt', 'expiresAt', 'vip']) && newData.child('vip').val() == false)"
+      }
+    },
+    "hwid_keys": {
+      ".read": true,
+      "$hwid": {
+        ".write": "auth != null || (!data.exists() || data.child('expiresAt').val() < now)"
+      }
+    },
+    "device_links": {
+      ".read": true,
+      "$hwid": {
+        ".write": true
+      }
+    }
+  }
+}
