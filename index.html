@@ -78,7 +78,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-    import { getDatabase, ref, get, update } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+    import { getDatabase, ref, get, update, onValue } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
     import {
       FIREBASE_CONFIG,
       DEFAULT_KEY_PREFIX,
@@ -133,13 +133,26 @@
       return diff === 0;
     }
 
-    async function getInternetTimeOffset() {
-      try {
-        const snap = await get(ref(db, ".info/serverTimeOffset"));
-        const offset = snap.val();
-        if (typeof offset === "number") return offset;
-      } catch (_) {}
-      return 0;
+    function getInternetTimeOffset() {
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = (val) => {
+          if (!done) {
+            done = true;
+            resolve(typeof val === "number" ? val : 0);
+          }
+        };
+        const timer = setTimeout(() => finish(0), 2500);
+        try {
+          onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+            clearTimeout(timer);
+            finish(snap.val());
+          }, { onlyOnce: true });
+        } catch (_) {
+          clearTimeout(timer);
+          finish(0);
+        }
+      });
     }
 
     function startCountdown(expiresAt) {

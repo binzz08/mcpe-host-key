@@ -291,24 +291,36 @@
     logoutBtn.addEventListener("click", () => signOut(auth));
 
     async function loadAppConfig() {
-      const [offsetSnap, cfgSnap] = await Promise.all([
-        get(ref(db, ".info/serverTimeOffset")),
-        get(ref(db, "app_config"))
-      ]);
-      if (typeof offsetSnap.val() === "number") serverOffsetMs = offsetSnap.val();
-      const cfg = cfgSnap.val() || {};
+      try {
+        const cfgSnap = await get(ref(db, "app_config"));
+        const cfg = cfgSnap.val() || {};
 
-      const ann = cfg.announcement || {};
-      annEnabled.checked = !!ann.enabled;
-      annTitle.value = ann.title || "";
-      annMessage.value = ann.message || "";
-      annLinkUrl.value = ann.linkUrl || "";
-      annLinkLabel.value = ann.linkLabel || "Mở liên kết";
+        const ann = cfg.announcement || {};
+        annEnabled.checked = !!ann.enabled;
+        annTitle.value = ann.title || "";
+        annMessage.value = ann.message || "";
+        annLinkUrl.value = ann.linkUrl || "";
+        annLinkLabel.value = ann.linkLabel || "Mở liên kết";
 
-      maintEnabled.checked = !!cfg.maintenance;
-      maintMessage.value = cfg.maintenance_message || "Hệ thống cấp Key đang bảo trì, vui lòng quay lại sau!";
-      globalPrefix.value = cfg.key_prefix || DEFAULT_KEY_PREFIX;
-      link4mToken.value = cfg.link4m_token || DEFAULT_LINK4M_TOKEN;
+        maintEnabled.checked = !!cfg.maintenance;
+        maintMessage.value = cfg.maintenance_message || "Hệ thống cấp Key đang bảo trì, vui lòng quay lại sau!";
+        globalPrefix.value = cfg.key_prefix || DEFAULT_KEY_PREFIX;
+        link4mToken.value = cfg.link4m_token || DEFAULT_LINK4M_TOKEN;
+      } catch (err) {
+        console.error("loadAppConfig error:", err);
+        showToast("Lỗi tải cấu hình: " + (err.message || err));
+      }
+    }
+
+    async function fetchKeysOnce() {
+      try {
+        const snap = await get(ref(db, "keys"));
+        allKeysMap = snap.val() || {};
+        renderKeysTable();
+      } catch (err) {
+        console.error("fetchKeysOnce error:", err);
+        keysTableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#fca5a5;">Lỗi tải danh sách Key: ${escapeHtml(err.message || err)}</td></tr>`;
+      }
     }
 
     document.getElementById("saveAnnBtn").addEventListener("click", async () => {
@@ -358,15 +370,18 @@
 
       const keyCode = `${prefix}${generateRandomKeySuffix(8)}`;
       const isVip = customVip.checked;
+      const newRecord = {
+        hwid: isVip ? "MULTI_VIP" : "",
+        createdAt: now,
+        expiresAt,
+        vip: isVip,
+        source: "admin_custom"
+      };
 
       try {
-        await set(ref(db, `keys/${keyCode}`), {
-          hwid: isVip ? "MULTI_VIP" : "",
-          createdAt: now,
-          expiresAt,
-          vip: isVip,
-          source: "admin_custom"
-        });
+        await set(ref(db, `keys/${keyCode}`), newRecord);
+        allKeysMap[keyCode] = newRecord;
+        renderKeysTable();
         createdKeyText.textContent = keyCode;
         createdKeyPreview.classList.remove("hidden");
         showToast("Đã tạo Key mới: " + keyCode);
@@ -422,6 +437,7 @@
             <td>${statusHtml}</td>
             <td>
               <div class="row-inline" style="gap:6px;">
+                <button class="btn btn-ghost btn-sm" data-action="copy" data-key="${escapeHtml(code)}">Copy</button>
                 <button class="btn btn-ghost btn-sm" data-action="extend" data-key="${escapeHtml(code)}">+Gia hạn</button>
                 <button class="btn btn-danger btn-sm" data-action="delete" data-key="${escapeHtml(code)}">Xóa</button>
               </div>
@@ -439,7 +455,20 @@
       const data = allKeysMap[code];
       if (!data) return;
 
-      if (action === "delete") {
+      if (action === "copy") {
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast("Đã sao chép " + code);
+        } catch (_) {
+          const ta = document.createElement("textarea");
+          ta.value = code;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          showToast("Đã sao chép " + code);
+        }
+      } else if (action === "delete") {
         if (!confirm(`Xóa vĩnh viễn Key "${code}"?`)) return;
         try {
           const updates = {};
@@ -448,6 +477,8 @@
             updates[`hwid_keys/${data.hwid}`] = null;
           }
           await update(ref(db), updates);
+          delete allKeysMap[code];
+          renderKeysTable();
           showToast("Đã xóa Key " + code);
         } catch (err) {
           showToast("Lỗi xóa Key: " + err.message);
@@ -474,6 +505,8 @@
             updates[`hwid_keys/${data.hwid}/expiresAt`] = newExpires;
           }
           await update(ref(db), updates);
+          allKeysMap[code].expiresAt = newExpires;
+          renderKeysTable();
           showToast(days === -1 ? `Đã đặt Vĩnh viễn cho ${code}` : `Đã gia hạn +${days} ngày cho ${code}`);
         } catch (err) {
           showToast("Lỗi gia hạn: " + err.message);
@@ -482,7 +515,16 @@
     });
 
     searchInput.addEventListener("input", renderKeysTable);
-    document.getElementById("refreshKeysBtn").addEventListener("click", renderKeysTable);
+    document.getElementById("refreshKeysBtn").addEventListener("click", async () => {
+      await fetchKeysOnce();
+      showToast("Đã tải lại danh sách Key!");
+    });
+
+    // Đồng bộ serverTimeOffset đúng chuẩn Firebase Modular SDK bằng onValue (không dùng get())
+    onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+      const offset = snap.val();
+      if (typeof offset === "number") serverOffsetMs = offset;
+    });
 
     onAuthStateChanged(auth, async (user) => {
       if (user) {
@@ -492,12 +534,21 @@
         loginSection.classList.add("hidden");
         dashboardSection.classList.remove("hidden");
 
-        await loadAppConfig();
+        // Đăng ký realtime listener danh sách Key ngay lập tức (không bị chặn bởi loadAppConfig)
         if (keysUnsub) keysUnsub();
-        keysUnsub = onValue(ref(db, "keys"), (snap) => {
-          allKeysMap = snap.val() || {};
-          renderKeysTable();
-        });
+        keysUnsub = onValue(
+          ref(db, "keys"),
+          (snap) => {
+            allKeysMap = snap.val() || {};
+            renderKeysTable();
+          },
+          (err) => {
+            console.error("keys onValue error:", err);
+            keysTableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#fca5a5;">Lỗi đọc Key: ${escapeHtml(err.message)}</td></tr>`;
+          }
+        );
+
+        await loadAppConfig();
       } else {
         authBadge.textContent = "Chưa đăng nhập";
         authBadge.className = "badge";
