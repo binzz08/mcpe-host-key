@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MCPE Host - Nhận Key Kích Hoạt</title>
+  <title>BCraft Host - Nhận Key Kích Hoạt</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -11,9 +11,9 @@
     <div class="glass-card">
       <div class="header-brand">
         <div class="brand-title">
-          <div class="brand-icon">MC</div>
+          <div class="brand-icon">BC</div>
           <div>
-            <h1>MCPE Host Key</h1>
+            <h1>BCraft Host Key</h1>
             <p class="subtitle">Hệ thống cấp Key tự động &amp; bảo mật</p>
           </div>
         </div>
@@ -177,6 +177,7 @@
       const params = new URLSearchParams(window.location.search);
       const hwid = (params.get("hwid") || "").trim();
       const sig = (params.get("sig") || "").trim().toLowerCase();
+      const refAdminUid = (params.get("ref") || "").trim();
 
       // 1. Kiểm tra tham số & chữ ký HMAC-SHA256
       if (!hwid || !sig || !/^[a-zA-Z0-9_-]{4,64}$/.test(hwid)) {
@@ -186,7 +187,7 @@
 
       const expectedSig = await computeHmacSha256Hex(hwid);
       if (!timingSafeEqual(sig, expectedSig)) {
-        showError("Sai chữ ký", "Chữ ký HMAC-SHA256 không hợp lệ! Vui lòng lấy link mới từ ứng dụng MCPE Host.");
+        showError("Sai chữ ký", "Chữ ký HMAC-SHA256 không hợp lệ! Vui lòng lấy link mới từ ứng dụng BCraft Host.");
         return;
       }
 
@@ -215,7 +216,6 @@
         let reused = false;
 
         if (existing && existing.key && existing.expiresAt && existing.expiresAt > internetNow) {
-          // Xác nhận Key vẫn còn tồn tại trên node keys/ (chưa bị Admin xóa)
           const keySnap = await get(ref(db, `keys/${existing.key}`));
           if (keySnap.exists()) {
             const keyData = keySnap.val();
@@ -227,11 +227,21 @@
           }
         }
 
-        // 5. Nếu chưa có Key còn hạn -> sinh Key mới theo Prefix Admin cấu hình
+        // 5. Nếu chưa có Key còn hạn -> sinh Key mới theo Prefix Admin chính hoặc Admin phụ (nếu có ?ref=)
         if (!keyCode) {
-          const prefix = (typeof appConfig.key_prefix === "string" && appConfig.key_prefix.trim())
+          let prefix = (typeof appConfig.key_prefix === "string" && appConfig.key_prefix.trim())
             ? appConfig.key_prefix.trim()
             : DEFAULT_KEY_PREFIX;
+
+          if (refAdminUid && /^[a-zA-Z0-9_-]{6,64}$/.test(refAdminUid)) {
+            try {
+              const subSnap = await get(ref(db, `sub_admins/${refAdminUid}`));
+              const sub = subSnap.val();
+              if (sub && sub.enabled && typeof sub.keyPrefix === "string" && sub.keyPrefix.trim()) {
+                prefix = sub.keyPrefix.trim();
+              }
+            } catch (_) {}
+          }
 
           keyCode = `${prefix}${generateRandomKeySuffix(8)}`;
           expiresAt = getNextMidnightGmt7(internetNow);
@@ -244,6 +254,7 @@
             expiresAt,
             vip: false,
             cycleDate,
+            createdBy: refAdminUid || "system_link4m",
             source: "web_link4m"
           };
           updates[`hwid_keys/${hwid}`] = {
